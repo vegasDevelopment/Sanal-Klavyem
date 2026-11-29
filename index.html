@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sanal Oyun Klavyesi</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: transparent; /* Oyunun arkası görünsün diye */
+            user-select: none; /* Metin seçimini engelle */
+            -webkit-user-select: none;
+        }
+
+        /* Ana Klavye Konteyneri */
+        #virtual-keyboard {
+            position: fixed;
+            bottom: 20px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-sizing: border-box;
+            pointer-events: none; /* Arka plandaki oyuna tıklamayı engellemez */
+            z-index: 9999;
+            font-family: Arial, sans-serif;
+        }
+
+        /* Sol ve Sağ Gruplar */
+        .kb-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            pointer-events: auto; /* Sadece butonlar tıklanabilir olsun */
+        }
+
+        .row {
+            display: flex;
+            gap: 5px;
+            justify-content: center;
+        }
+
+        /* Tuş Tasarımı */
+        .key-btn {
+            background-color: rgba(30, 30, 30, 0.7);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            padding: 10px 15px;
+            font-size: 14px;
+            font-weight: bold;
+            text-align: center;
+            cursor: pointer;
+            backdrop-filter: blur(3px);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            touch-action: none; /* Mobilde kaydırmayı engelle */
+            transition: background-color 0.1s, transform 0.1s;
+        }
+
+        /* Basıldığında efekt */
+        .key-btn:active, .key-btn.active {
+            background-color: rgba(255, 165, 0, 0.8); /* Oyunun temasına uygun turuncu */
+            transform: scale(0.95);
+        }
+
+        /* Özel Tuş Boyutları */
+        .wide-btn {
+            width: 60px;
+        }
+        
+        .action-btn {
+            background-color: rgba(200, 50, 50, 0.7); /* LMB için kırmızımsı */
+        }
+
+        /* Ekranı çok kaplamaması için boyutları ayarla */
+        @media (max-width: 600px) {
+            .key-btn { padding: 8px 12px; font-size: 12px; }
+            #virtual-keyboard { bottom: 10px; padding: 0 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sanal Klavye -->
+    <div id="virtual-keyboard">
+        
+        <!-- Sol Taraf (Hareket) -->
+        <div class="kb-group">
+            <div class="row">
+                <div class="key-btn wide-btn" data-key="w">W</div>
+            </div>
+            <div class="row">
+                <div class="key-btn wide-btn" data-key="a">A</div>
+                <div class="key-btn wide-btn" data-key="s">S</div>
+                <div class="key-btn wide-btn" data-key="d">D</div>
+            </div>
+            <div class="row">
+                <div class="key-btn" data-key="shift">SHIFT</div>
+                <div class="key-btn action-btn" data-key="lmb">KAZ (LMB)</div>
+            </div>
+        </div>
+
+        <!-- Sağ Taraf (Aksiyon) -->
+        <div class="kb-group">
+            <div class="row">
+                <div class="key-btn wide-btn" data-key="e">E</div>
+                <div class="key-btn wide-btn" data-key="q">Q</div>
+            </div>
+            <div class="row">
+                <div class="key-btn wide-btn" data-key="j">J</div>
+                <div class="key-btn wide-btn" data-key="escape">ESC</div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Tuş kodları eşleştirmesi
+        const keyMap = {
+            'w': { code: 'KeyW', keyCode: 87, key: 'w' },
+            'a': { code: 'KeyA', keyCode: 65, key: 'a' },
+            's': { code: 'KeyS', keyCode: 83, key: 's' },
+            'd': { code: 'KeyD', keyCode: 68, key: 'd' },
+            'e': { code: 'KeyE', keyCode: 69, key: 'e' },
+            'q': { code: 'KeyQ', keyCode: 81, key: 'q' },
+            'j': { code: 'KeyJ', keyCode: 74, key: 'j' },
+            'shift': { code: 'ShiftLeft', keyCode: 16, key: 'Shift' },
+            'escape': { code: 'Escape', keyCode: 27, key: 'Escape' }
+        };
+
+        // Klavye olaylarını simüle etme fonksiyonu
+        function simulateKey(type, keyName) {
+            const keyInfo = keyMap[keyName];
+            if (!keyInfo) return;
+
+            const event = new KeyboardEvent(type, {
+                key: keyInfo.key,
+                code: keyInfo.code,
+                keyCode: keyInfo.keyCode,
+                which: keyInfo.keyCode,
+                bubbles: true,
+                cancelable: true
+            });
+
+            // Olayı aktif pencereye veya oyunun canvas'ına gönder
+            document.dispatchEvent(event);
+        }
+
+        // Sol tık (Kazma) simülasyonu
+        function simulateMouse(type) {
+            // Oyunun canvas'ını veya gövdesini bul
+            const target = document.querySelector('canvas') || document.body;
+            
+            const event = new MouseEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                view: window,
+                button: 0 // 0 = Sol tık
+            });
+            target.dispatchEvent(event);
+        }
+
+        // Tüm butonları seç
+        const buttons = document.querySelectorAll('.key-btn');
+
+        buttons.forEach(btn => {
+            const keyName = btn.getAttribute('data-key');
+
+            // Mobil (Dokunmatik) ve PC (Fare) uyumluluğu için
+            const startEvent = 'ontouchstart' in window ? 'touchstart' : 'mousedown';
+            const endEvent = 'ontouchend' in window ? 'touchend' : 'mouseup';
+
+            // Tuşa basıldığında
+            btn.addEventListener(startEvent, (e) => {
+                e.preventDefault(); // Ekranın kaymasını engelle
+                btn.classList.add('active');
+
+                if (keyName === 'lmb') {
+                    simulateMouse('mousedown');
+                } else {
+                    simulateKey('keydown', keyName);
+                }
+            });
+
+            // Tuş bırakıldığında
+            btn.addEventListener(endEvent, (e) => {
+                e.preventDefault();
+                btn.classList.remove('active');
+
+                if (keyName === 'lmb') {
+                    simulateMouse('mouseup');
+                } else {
+                    simulateKey('keyup', keyName);
+                }
+            });
+            
+            // Fare butondan çekilirse tuşu bırak
+            btn.addEventListener('mouseleave', () => {
+                if(btn.classList.contains('active')){
+                    btn.classList.remove('active');
+                    if (keyName === 'lmb') {
+                        simulateMouse('mouseup');
+                    } else {
+                        simulateKey('keyup', keyName);
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>
