@@ -1,2 +1,9 @@
-plugins { id 'com.android.application' version '8.5.2' apply false }
-allprojects { configurations.all { resolutionStrategy { force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'; force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22'; force 'org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22' } } }
+plugins { id 'com.android.application' }
+android {
+    namespace 'help.deneme.sanalklavye'
+    compileSdk 34
+    defaultConfig { applicationId "help.deneme.sanalklavye"; minSdk 24; targetSdk 34; versionCode 1; versionName "v0.1" }
+    buildTypes { release { minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'androidx.appcompat:appcompat:1.7.0'; implementation 'androidx.webkit:webkit:1.11.0' }
