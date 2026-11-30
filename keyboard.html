@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+:root{--bg:#12151a;--key:#222831;--hi:#2e3641;--ctl:#1b2027;--line:#303846;--txt:#c7cfda;--dim:#7d8898;--acc:#4f6f94;--acc-t:#e3e9f1}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:none}
+html,body{margin:0;height:100%;background:transparent;color:var(--txt);font:600 clamp(11px,3.6vh,17px) system-ui,sans-serif;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%;padding:6px;gap:6px;background:rgba(18,21,26,.96);border:1px solid var(--line);border-radius:14px}
+#bar{display:flex;gap:5px;flex:none;height:clamp(24px,9vh,34px)}
+#tabs{display:flex;gap:5px;flex:1}
+.tb{flex:1;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--dim);border:1px solid transparent;font-size:.78em;letter-spacing:.3px}
+.tb.sel{background:var(--key);color:var(--txt);border-color:var(--line)}
+.tb.ic{flex:none;width:clamp(30px,10vh,42px);background:var(--ctl);border-color:var(--line);color:var(--txt)}
+.tb.ic.sel{background:var(--acc);color:var(--acc-t);border-color:#6788ad}
+#board{flex:1;display:flex;flex-direction:column;gap:5px;min-height:0}
+.row{flex:1;display:flex;gap:5px;min-height:0}
+.k{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--key);border:1px solid var(--line);box-shadow:0 2px 0 rgba(0,0,0,.35);color:var(--txt);transition:background .06s,transform .06s,opacity .1s}
+.k.ctl{background:var(--ctl);color:#aab4c2;font-size:.8em}
+.k.sp{background:transparent;border:0;box-shadow:none;pointer-events:none}
+.k.p{background:var(--hi);transform:translateY(1px) scale(.97);box-shadow:none}
+.k.on{background:var(--acc);border-color:#6788ad;color:var(--acc-t)}
+.k.m{box-shadow:inset 0 -3px 0 var(--acc),0 2px 0 rgba(0,0,0,.35)}
+body.hasmap:not(.editing) .k:not(.m):not(.sp){opacity:.45}
+body.editing #app{border-color:var(--acc)}
+#fab{display:none;position:fixed;inset:0;align-items:center;justify-content:center;font-size:24px;background:rgba(34,40,49,.95);border:1px solid var(--line);border-radius:16px}
+body.mini #app{display:none}
+body.mini #fab{display:flex}
+</style>
+</head>
+<body>
+<div id="fab">⌨</div>
+<div id="app">
+  <div id="bar">
+    <div id="tabs">
+      <div class="tb" data-l="game">OYUN</div>
+      <div class="tb" data-l="all">TÜMÜ</div>
+    </div>
+    <div class="tb ic" id="editBtn">✎</div>
+    <div class="tb ic" id="grip">⠿</div>
+    <div class="tb ic" id="smaller">−</div>
+    <div class="tb ic" id="bigger">+</div>
+    <div class="tb ic" id="minBtn">▾</div>
+  </div>
+  <div id="board"></div>
+</div>
+
+<script>
+const A = window.Android || {down(){},up(){},haptic(){},move(){},resize(){},mini(){},edit(){},toggleKey(){},mapped(){return '[]'}};
+const SHIFT = 59;
+const L = c => 29 + c.charCodeAt(0) - 65;
+const k   = (l,c,w=1,o={}) => ({l,c,w,...o});
+const ch  = c => k(c,L(c));
+const num = d => k(String(d), d===0 ? 7 : 7+d);
+const sp  = (w=.5) => ({sp:1,w});
+const mod = (l,c,w=1) => k(l,c,w,{mod:1});
+const letters = s => [...s].map(ch);
+
+const LAY = {
+  game: [
+    [k('Esc',111),num(1),num(2),num(3),num(4),num(5),sp(),num(6),num(7),num(8)],
+    [k('Tab',61),...letters('QWERT'),sp(),sp(1),k('↑',19),sp(1)],
+    [ch('Z'),...letters('ASDFG'),sp(),k('←',21),k('↓',20),k('→',22)],
+    [mod('Shift',SHIFT),...letters('XCVBN'),sp(),...letters('HJK')],
+    [mod('Ctrl',113,1.2),mod('Alt',57,1.2),k('Boşluk',62,3.6),sp(),...letters('IOP')]
+  ],
+  all: [
+    [k('Esc',111),...[1,2,3,4,5,6,7,8,9,0].map(num)],
+    [...letters('QWERTYUIOP')],
+    [sp(),...letters('ASDFGHJKL'),sp()],
+    [mod('Shift',SHIFT,1.5),...letters('ZXCVBNM'),k('Tab',61,1.5)],
+    [mod('Ctrl',113,1.25),mod('Alt',57,1.25),k('↑',19,1),k('Boşluk',62,3.5),k('←',21),k('↓',20),k('→',22)]
+  ]
+};
+
+const board = document.getElementById('board');
+const editBtn = document.getElementById('editBtn');
+const mods = new Set();
+const held = new Map();
+let cur = 'game';
+let editing = false;
+let mapped = new Set();
+
+function sync(){ board.querySelectorAll('.mod').forEach(e => e.classList.toggle('on', mods.has(e._k.c))); }
+function on(c){ mods.add(c); A.down(c); sync(); }
+function off(c){ mods.delete(c); A.up(c); sync(); }
+function done(){ if(cur !== 'game') [...mods].forEach(off); }
+
+function refreshMap(){
+  try{ mapped = new Set(JSON.parse(A.mapped() || '[]')); }catch(_){ mapped = new Set(); }
+  document.body.classList.toggle('hasmap', mapped.size > 0);
+  board.querySelectorAll('.k').forEach(e => { if(e._k) e.classList.toggle('m', mapped.has(e._k.c)); });
+}
+window.refreshMap = refreshMap;
+
+function build(name){
+  cur = name;
+  board.innerHTML = '';
+  for(const r of LAY[name]){
+    const d = document.createElement('div'); d.className = 'row';
+    for(const s of r){
+      const e = document.createElement('div');
+      e.className = 'k' + (s.sp ? ' sp' : '') + (s.mod ? ' mod' : '');
+      e.style.flexGrow = s.w;
+      if(!s.sp){
+        e.textContent = s.l; e._k = s;
+        if(!/^[A-Za-z0-9]$/.test(s.l)) e.classList.add('ctl');
+      }
+      d.appendChild(e);
+    }
+    board.appendChild(d);
+  }
+  document.querySelectorAll('#tabs .tb').forEach(t => t.classList.toggle('sel', t.dataset.l === name));
+  sync(); refreshMap();
+}
+
+function press(el){
+  const s = el._k;
+  A.haptic();
+  el.classList.add('p');
+  if(editing){ A.toggleKey(s.c, s.l); return; }
+  if(s.mod){
+    el._on = mods.has(s.c);
+    if(el._on) off(s.c); else { on(s.c); el._t = Date.now(); }
+    return;
+  }
+  A.down(s.c);
+}
+
+function release(el){
+  const s = el._k;
+  el.classList.remove('p');
+  if(editing) return;
+  if(s.mod){ if(!el._on && Date.now() - el._t > 350) off(s.c); return; }
+  A.up(s.c);
+  done();
+}
+
+board.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.k');
+  if(!el || !el._k) return;
+  e.preventDefault();
+  try{ el.setPointerCapture(e.pointerId); }catch(_){}
+  held.set(e.pointerId, el);
+  press(el);
+});
+const end = e => {
+  const el = held.get(e.pointerId);
+  if(!el) return;
+  held.delete(e.pointerId);
+  release(el);
+};
+board.addEventListener('pointerup', end);
+board.addEventListener('pointercancel', end);
+
+function releaseAll(){
+  for(const el of held.values()) release(el);
+  held.clear();
+  [...mods].forEach(off);
+}
+window.releaseAll = releaseAll;
+
+function setEdit(v, silent){
+  if(v) releaseAll();
+  editing = v;
+  document.body.classList.toggle('editing', v);
+  editBtn.classList.toggle('sel', v);
+  if(!silent) A.edit(v);
+  refreshMap();
+}
+window.setEdit = setEdit;
+
+/* sürükleme */
+let busy = false;
+window.ack = () => { busy = false; };
+function drag(el, onTap){
+  let id = null, sx = 0, sy = 0, moved = false;
+  el.addEventListener('pointerdown', e => {
+    id = e.pointerId; sx = e.clientX; sy = e.clientY; moved = false;
+    try{ el.setPointerCapture(id); }catch(_){}
+  });
+  el.addEventListener('pointermove', e => {
+    if(e.pointerId !== id) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if(!moved && Math.hypot(dx,dy) < 6) return;
+    moved = true;
+    if(busy) return;
+    busy = true; setTimeout(() => busy = false, 120);
+    A.move(dx, dy);
+  });
+  el.addEventListener('pointerup', e => {
+    if(e.pointerId !== id) return;
+    id = null;
+    if(!moved && onTap) onTap();
+  });
+  el.addEventListener('pointercancel', () => { id = null; });
+}
+
+function setMini(m){
+  if(m) releaseAll();
+  document.body.classList.toggle('mini', m);
+  A.mini(m);
+}
+drag(document.getElementById('grip'));
+drag(document.getElementById('fab'), () => setMini(false));
+
+document.querySelectorAll('#tabs .tb').forEach(t => t.addEventListener('click', () => build(t.dataset.l)));
+editBtn.addEventListener('click', () => setEdit(!editing));
+document.getElementById('smaller').addEventListener('click', () => A.resize(-1));
+document.getElementById('bigger').addEventListener('click', () => A.resize(1));
+document.getElementById('minBtn').addEventListener('click', () => setMini(true));
+document.addEventListener('contextmenu', e => e.preventDefault());
+build('game');
+</script>
+</body>
+</html>
