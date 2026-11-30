@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+:root{--bg:#12151a;--key:#222831;--hi:#2e3641;--ctl:#1b2027;--line:#303846;--txt:#c7cfda;--dim:#7d8898;--acc:#4f6f94;--acc-t:#e3e9f1}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:600 clamp(12px,3.8vh,18px) system-ui,sans-serif;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%;padding:6px;gap:6px}
+#bar{display:flex;gap:6px;flex:none;height:clamp(26px,8vh,36px)}
+#tabs{display:flex;gap:6px;flex:1}
+.tb{flex:1;display:flex;align-items:center;justify-content:center;border-radius:9px;color:var(--dim);background:transparent;border:1px solid transparent;font-size:.8em;letter-spacing:.3px}
+.tb.sel{background:var(--key);color:var(--txt);border-color:var(--line)}
+.tb.ic{flex:none;width:clamp(38px,12vh,54px);background:var(--ctl);border-color:var(--line);color:var(--txt)}
+#board{flex:1;display:flex;flex-direction:column;gap:6px;min-height:0}
+.row{flex:1;display:flex;gap:6px;min-height:0}
+.k{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;border-radius:9px;background:var(--key);border:1px solid var(--line);box-shadow:0 2px 0 rgba(0,0,0,.35);color:var(--txt);transition:background .06s,transform .06s}
+.k.ctl{background:var(--ctl);color:#aab4c2;font-size:.8em}
+.k.sp{background:transparent;border:0;box-shadow:none;pointer-events:none}
+.k.p{background:var(--hi);transform:translateY(1px) scale(.97);box-shadow:none}
+.k.on{background:var(--acc);border-color:#6788ad;color:var(--acc-t)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <div id="tabs">
+      <div class="tb" data-l="game">OYUN</div>
+      <div class="tb" data-l="abc">ABC</div>
+      <div class="tb" data-l="sym">SEMBOL</div>
+    </div>
+    <div class="tb ic" id="ime">⌨</div>
+    <div class="tb ic" id="hide">▾</div>
+  </div>
+  <div id="board"></div>
+</div>
+
+<script>
+const A = window.Android || {down(){},up(){},text(){},haptic(){},hide(){},switchIme(){}};
+const SHIFT = 59;
+const L = c => 29 + c.charCodeAt(0) - 65;
+const k   = (l,c,w=1,o={}) => ({l,c,w,...o});
+const ch  = c => k(c,L(c));
+const num = d => k(String(d), d===0 ? 7 : 7+d);
+const txt = t => ({l:t,t,w:1});
+const sp  = (w=.5) => ({sp:1,w});
+const mod = (l,c,w=1) => k(l,c,w,{mod:1});
+const rep = (l,c,w=1) => k(l,c,w,{rep:1});
+const letters = s => [...s].map(ch);
+const nums = () => [1,2,3,4,5,6,7,8,9,0].map(num);
+
+const LAY = {
+  game: [
+    [k('Esc',111),num(1),num(2),num(3),num(4),num(5),sp(),k('F1',131),k('F2',132),k('F3',133)],
+    [k('Tab',61),...letters('QWERT'),sp(),k('PgUp',92),k('↑',19),k('PgDn',93)],
+    [k('Caps',115),...letters('ASDFG'),sp(),k('←',21),k('↓',20),k('→',22)],
+    [mod('Shift',SHIFT),...letters('ZXCVB'),sp(),k('Enter',66,1.5),k('⌫',67,1.5)],
+    [mod('Ctrl',113,1.2),mod('Alt',57,1.2),k('Boşluk',62,3.6),sp(),k('Home',122),k('End',123),k('Del',112)]
+  ],
+  abc: [
+    [...'ğüşıöç'.split('').map(txt),...',.?!'.split('').map(txt)],
+    nums(),
+    letters('QWERTYUIOP'),
+    [sp(),...letters('ASDFGHJKL'),sp()],
+    [mod('⇧',SHIFT,1.5),...letters('ZXCVBNM'),rep('⌫',67,1.5)],
+    [mod('Ctrl',113,1.25),mod('Alt',57,1.25),k('Tab',61,1.25),k('Boşluk',62,4.25),k('⏎',66,2)]
+  ],
+  sym: [
+    [...Array.from({length:12},(_,i)=>k('F'+(i+1),131+i))],
+    [k('`',68),k('-',69),k('=',70),k('[',71),k(']',72),k('\\',73),k(';',74),k("'",75),k(',',55),k('.',56),k('/',76)],
+    [k('Esc',111),k('Tab',61),k('Ins',124),k('Home',122),k('End',123),k('PgUp',92),k('PgDn',93),k('Del',112)],
+    [sp(1.5),rep('←',21,1.5),rep('↑',19,1.5),rep('↓',20,1.5),rep('→',22,1.5),sp(1.5)],
+    [mod('Ctrl',113,1.2),mod('Alt',57,1.2),mod('Shift',SHIFT,1.2),k('Boşluk',62,4),k('⏎',66,2),rep('⌫',67,1.5)]
+  ]
+};
+
+const board = document.getElementById('board');
+const mods = new Set();
+const held = new Map();
+let cur = 'game';
+
+function sync(){
+  board.querySelectorAll('.mod').forEach(e => e.classList.toggle('on', mods.has(e._k.c)));
+}
+function on(c){ mods.add(c); A.down(c); sync(); }
+function off(c){ mods.delete(c); A.up(c); sync(); }
+function tap(c){ A.down(c); A.up(c); }
+function done(){ if(cur !== 'game') [...mods].forEach(off); }
+
+function build(name){
+  cur = name;
+  board.innerHTML = '';
+  for(const r of LAY[name]){
+    const d = document.createElement('div'); d.className = 'row';
+    for(const s of r){
+      const e = document.createElement('div');
+      e.className = 'k' + (s.sp ? ' sp' : '') + (s.mod ? ' mod' : '');
+      e.style.flexGrow = s.w;
+      if(!s.sp){
+        e.textContent = s.l; e._k = s;
+        if(!/^[A-Za-z0-9ğüşıöç]$/.test(s.l)) e.classList.add('ctl');
+      }
+      d.appendChild(e);
+    }
+    board.appendChild(d);
+  }
+  document.querySelectorAll('#tabs .tb').forEach(t => t.classList.toggle('sel', t.dataset.l === name));
+  sync();
+}
+
+function press(el){
+  const s = el._k;
+  A.haptic();
+  el.classList.add('p');
+  if(s.mod){
+    el._on = mods.has(s.c);
+    if(el._on) off(s.c); else { on(s.c); el._t = Date.now(); }
+    return;
+  }
+  if(s.t){ A.text(mods.has(SHIFT) ? s.t.toLocaleUpperCase('tr') : s.t); done(); return; }
+  if(s.rep){
+    tap(s.c);
+    el._r = setTimeout(() => { el._i = setInterval(() => tap(s.c), 55); }, 380);
+    return;
+  }
+  A.down(s.c);
+}
+
+function release(el){
+  const s = el._k;
+  el.classList.remove('p');
+  clearTimeout(el._r); clearInterval(el._i);
+  if(s.mod){ if(!el._on && Date.now() - el._t > 350) off(s.c); return; }
+  if(s.t) return;
+  if(!s.rep) A.up(s.c);
+  done();
+}
+
+board.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.k');
+  if(!el || !el._k) return;
+  e.preventDefault();
+  try{ el.setPointerCapture(e.pointerId); }catch(_){}
+  held.set(e.pointerId, el);
+  press(el);
+});
+const end = e => {
+  const el = held.get(e.pointerId);
+  if(!el) return;
+  held.delete(e.pointerId);
+  release(el);
+};
+board.addEventListener('pointerup', end);
+board.addEventListener('pointercancel', end);
+
+function releaseAll(){
+  for(const el of held.values()) release(el);
+  held.clear();
+  [...mods].forEach(off);
+}
+window.releaseAll = releaseAll;
+
+document.querySelectorAll('#tabs .tb').forEach(t => t.addEventListener('click', () => build(t.dataset.l)));
+document.getElementById('hide').addEventListener('click', () => A.hide());
+document.getElementById('ime').addEventListener('click', () => A.switchIme());
+document.addEventListener('contextmenu', e => e.preventDefault());
+build('game');
+</script>
+</body>
+</html>
